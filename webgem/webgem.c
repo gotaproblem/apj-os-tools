@@ -1177,9 +1177,11 @@ int main(int argc, char **argv)
          * on every pass, and every pass sent the page another press: a
          * scroll bar drag queued presses WebKit could not merge and spent
          * minutes working through. After a left click, wait for it to
-         * come up instead; the page's release itself goes from tick(). */
+         * come up instead; the page's release itself goes from tick().
+         * While a page drag is held no MU_BUTTON is taken as a click at
+         * all, so the page gets one press however the AES reports it. */
         ev = evnt_multi(MU_MESAG | MU_BUTTON | MU_KEYBD | MU_TIMER | MU_M1,
-                        1, 3, wait_up ? 0 : 1,
+                        1, 3, (wait_up || held) ? 0 : 1,
                         m1flag, m1r.g_x, m1r.g_y, m1r.g_w, m1r.g_h,
                         0, 0, 0, 0, 0,
                         msg, (view_ready && (ui.loading || held || in_view(last_mx, last_my))) ? 16UL : 50UL,
@@ -1285,13 +1287,22 @@ int main(int argc, char **argv)
         if ((ev & MU_M1) && !iconified)
             set_hover(mx, my);
         if (ev & MU_BUTTON) {
-            if (wait_up)
-                wait_up = 0;                    /* that was the release */
-            else if (!iconified) {
+            short bx, by, bb, bk;
+
+            if (held) {
+                /* a drag in the page: tick() follows it from the live
+                 * button state and sends the one release. Whatever the
+                 * AES reports meanwhile is not a new click. */
+            } else if (wait_up) {
+                /* only the live state says the button is really up */
+                graf_mkstate(&bx, &by, &bb, &bk);
+                if (!(bb & 1))
+                    wait_up = 0;
+            } else if (!iconified) {
                 if (in_view(mx, my) || webui_hit(&ui, mx, my) >= 0)
                     wind_set(win, WF_TOP, 0, 0, 0, 0);
                 click(mx, my, mb, ks);
-                if (mb & 1)
+                if ((mb & 1) && !held)
                     wait_up = 1;
             }
         }
