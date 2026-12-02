@@ -157,6 +157,58 @@ static void redraw_all(void);
 static void redraw_status(void);
 static void web_state(void);
 
+/* ------------------------------------------------------------ trace ----- */
+/*
+ * make CFLAGS="-O2 -Wall -m68000 -DWEBGEM_TRACE": every evnt_multi return
+ * (how long it blocked, the event bits, button, position, drag state) and
+ * every page press/move/release/fetch goes into a RAM buffer, stamped from
+ * the 200 Hz system timer, and is written to S:\WEBTRACE.TXT on quit - no
+ * file I/O while it runs.
+ */
+#ifdef WEBGEM_TRACE
+#include <stdarg.h>
+#define TR_MAX 400000L
+static char *tr_buf;
+static long tr_len;
+static long hz200_sv(void) { return *(volatile long *)0x4baL; }
+static long tr_now(void) { return Supexec(hz200_sv); }
+static void trc(const char *fmt, ...)
+{
+    char line[160];
+    va_list ap;
+    long t;
+    int n;
+
+    if (!tr_buf)
+        return;
+    t = tr_now();
+    n = sprintf(line, "%6ld.%03ld ", t / 200, (t % 200) * 5);
+    va_start(ap, fmt);
+    n += vsprintf(line + n, fmt, ap);
+    va_end(ap);
+    line[n++] = '\n';
+    if (tr_len + n <= TR_MAX) {
+        memcpy(tr_buf + tr_len, line, (size_t)n);
+        tr_len += n;
+    }
+}
+static void trc_save(void)
+{
+    long fd;
+
+    if (!tr_buf || !tr_len)
+        return;
+    fd = Fcreate("S:\\WEBTRACE.TXT", 0);
+    if (fd >= 0) {
+        Fwrite((short)fd, tr_len, tr_buf);
+        Fclose((short)fd);
+    }
+}
+#define TRC(...) trc(__VA_ARGS__)
+#else
+#define TRC(...) ((void)0)
+#endif
+
 /* ------------------------------------------------------------- .INF ------ */
 
 static long boot_drive_sv(void) { return *(volatile short *)0x446L; }
@@ -904,10 +956,12 @@ static void tick(void)
     if (held) {
         if (mb & 1) {
             if (mx != last_mx || my != last_my) {
+                TRC("tick drag move %d,%d", mx, my);
                 web_pointer(0L, mx, my, 0L, ks);
                 last_mx = mx; last_my = my;
             }
         } else {
+            TRC("tick RELEASE %d,%d", mx, my);
             web_pointer(2L, mx, my, 1L, ks);
             held = 0;
         }
@@ -946,6 +1000,7 @@ static void tick(void)
         return;
     n = nf_call(webid | PSWEB_FETCH, 1L, (long)buf,
                 (long)buf_w16 * (planes / 8), (long)buf_h, (long)rects, (long)MAX_RECTS);
+    TRC("fetch serial %ld -> %ld rects", st.frame_serial, n);
     if (n <= 0)
         return;
     seen_serial = st.frame_serial;
@@ -982,6 +1037,7 @@ static void click(short mx, short my, short mb, short ks)
         case WB_PAGE:
             ui.focus = WEB_FOCUS_PAGE;
             if (mb & 1) {
+                TRC("click page PRESS %d,%d mb %d", mx, my, mb);
                 web_pointer(0L, mx, my, 0L, ks);
                 web_pointer(1L, mx, my, 1L, ks);
                 held = 1;
@@ -1169,7 +1225,15 @@ int main(int argc, char **argv)
     ui.waittext = waittext;
     tick();
 
+#ifdef WEBGEM_TRACE
+    tr_buf = (char *)Malloc(TR_MAX);
+    TRC("trace start");
+#endif
     for (;;) {
+#ifdef WEBGEM_TRACE
+        long tr_t0 = tr_now();
+        unsigned long tr_tmo = (view_ready && (ui.loading || held || in_view(last_mx, last_my))) ? 16UL : 50UL;
+#endif
         /* XaAES reports MU_BUTTON for as long as the state matches, not
          * once per press (xa_evnt.c get_mbstate() falls back to the live
          * button state, k_mouse.c is_bevent() matches it with 0 clicks).
@@ -1186,6 +1250,8 @@ int main(int argc, char **argv)
                         0, 0, 0, 0, 0,
                         msg, (view_ready && (ui.loading || held || in_view(last_mx, last_my))) ? 16UL : 50UL,
                         &mx, &my, &mb, &ks, &kr, &brk);
+        TRC("evnt %4ld ms ev %04x mb %d at %d,%d held %d wait_up %d tmo %lu",
+            (tr_now() - tr_t0) * 5, ev, mb, mx, my, held, wait_up, tr_tmo);
 
         if (ev & MU_MESAG) {
             switch (msg[0]) {
@@ -1318,6 +1384,10 @@ int main(int argc, char **argv)
     }
 
 out:
+#ifdef WEBGEM_TRACE
+    TRC("trace end");
+    trc_save();
+#endif
     inf_save();
     nf_call(webid | PSWEB_VIEW_FREE);
     if (buf) Mfree(buf);
