@@ -186,6 +186,10 @@ static void trc(const char *fmt, ...)
     va_start(ap, fmt);
     n += vsprintf(line + n, fmt, ap);
     va_end(ap);
+    /* live, into psweb's journal beside its own trace (S: is read-only
+     * under MiNT, so the file below is only a fallback on the boot drive) */
+    if (webid)
+        nf_call(webid | PSWEB_SETTING, 1L, 7L, 0L, (long)line);
     line[n++] = '\n';
     if (tr_len + n <= TR_MAX) {
         memcpy(tr_buf + tr_len, line, (size_t)n);
