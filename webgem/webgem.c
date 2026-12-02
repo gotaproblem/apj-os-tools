@@ -133,6 +133,7 @@ static char  waittext[160];             /* what the pane says while waiting */
 static long  seen_serial, seen_title, seen_uri;
 static long  last_flags = -1, last_progress = -1;
 static short held;                        /* left button held in the page       */
+static short wait_up;                     /* left click taken: next MU_BUTTON is its release */
 static short last_mx = -1, last_my = -1;
 static short cursor_hand;                 /* POINT_HAND is up                   */
 static short m1flag = MO_ENTER;
@@ -1169,8 +1170,16 @@ int main(int argc, char **argv)
     tick();
 
     for (;;) {
+        /* XaAES reports MU_BUTTON for as long as the state matches, not
+         * once per press (xa_evnt.c get_mbstate() falls back to the live
+         * button state, k_mouse.c is_bevent() matches it with 0 clicks).
+         * Asking for "left down" while it is still down returned at once
+         * on every pass, and every pass sent the page another press: a
+         * scroll bar drag queued presses WebKit could not merge and spent
+         * minutes working through. After a left click, wait for it to
+         * come up instead; the page's release itself goes from tick(). */
         ev = evnt_multi(MU_MESAG | MU_BUTTON | MU_KEYBD | MU_TIMER | MU_M1,
-                        1, 3, 1,
+                        1, 3, wait_up ? 0 : 1,
                         m1flag, m1r.g_x, m1r.g_y, m1r.g_w, m1r.g_h,
                         0, 0, 0, 0, 0,
                         msg, (view_ready && (ui.loading || held || in_view(last_mx, last_my))) ? 16UL : 50UL,
@@ -1275,10 +1284,16 @@ int main(int argc, char **argv)
         }
         if ((ev & MU_M1) && !iconified)
             set_hover(mx, my);
-        if ((ev & MU_BUTTON) && !iconified) {
-            if (in_view(mx, my) || webui_hit(&ui, mx, my) >= 0)
-                wind_set(win, WF_TOP, 0, 0, 0, 0);
-            click(mx, my, mb, ks);
+        if (ev & MU_BUTTON) {
+            if (wait_up)
+                wait_up = 0;                    /* that was the release */
+            else if (!iconified) {
+                if (in_view(mx, my) || webui_hit(&ui, mx, my) >= 0)
+                    wind_set(win, WF_TOP, 0, 0, 0, 0);
+                click(mx, my, mb, ks);
+                if (mb & 1)
+                    wait_up = 1;
+            }
         }
         if (ev & MU_KEYBD) {
             if ((ks & K_ALT) && (((kr >> 8) & 0xff) == 0x2d))          /* Alt+X */
