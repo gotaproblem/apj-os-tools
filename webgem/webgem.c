@@ -192,17 +192,41 @@ static void trc(const char *fmt, ...)
         tr_len += n;
     }
 }
+static long boot_drive_sv(void);
+static long trc_write(const char *path)
+{
+    long fd = Fcreate(path, 0), w;
+
+    if (fd < 0)
+        return fd;
+    w = Fwrite((short)fd, tr_len, tr_buf);
+    Fclose((short)fd);
+    return w < 0 ? w : 0;
+}
+/* S: first (the Pi sees it as atari-share), else the root of the boot
+ * drive beside WEBGEM.INF; says so if neither took it */
 static void trc_save(void)
 {
-    long fd;
+    char path[32], msg[160];
+    long d, e1, e2;
 
-    if (!tr_buf || !tr_len)
+    if (!tr_buf) {
+        form_alert(1, "[3][WEBGEM trace: no RAM for|the trace buffer.][ OK ]");
         return;
-    fd = Fcreate("S:\\WEBTRACE.TXT", 0);
-    if (fd >= 0) {
-        Fwrite((short)fd, tr_len, tr_buf);
-        Fclose((short)fd);
     }
+    e1 = trc_write("S:\\WEBTRACE.TXT");
+    if (e1 == 0)
+        return;
+    d = Supexec(boot_drive_sv);
+    if (d < 0 || d > 25)
+        d = 2;
+    sprintf(path, "%c:\\WEBTRACE.TXT", (char)('A' + d));
+    e2 = trc_write(path);
+    if (e2 == 0)
+        sprintf(msg, "[1][WEBGEM trace: S: failed (%ld),|written to %s|(%ld bytes).][ OK ]", e1, path, tr_len);
+    else
+        sprintf(msg, "[3][WEBGEM trace NOT written:|S: error %ld,|%s error %ld.][ OK ]", e1, path, e2);
+    form_alert(1, msg);
 }
 #define TRC(...) trc(__VA_ARGS__)
 #else
@@ -795,6 +819,13 @@ static void sync_strings(const POLLSTATE *st)
         if (n >= 0) {
             seen_title = st->title_serial;
             if (n == 0) strcpy(t, "PiSTorm Web");
+#ifdef WEBGEM_TRACE
+            {   /* the window says which build is running */
+                char tt[200];
+                sprintf(tt, "[TRACE] %.180s", t);
+                strcpy(t, tt);
+            }
+#endif
             if (strcmp(t, title) != 0) {
                 strcpy(title, t);
                 wind_set_str(win, WF_NAME, title);
@@ -1198,6 +1229,9 @@ int main(int argc, char **argv)
         if (cx + cwid > dx + dw) cwid = (short)(dx + dw - cx);
         if (cy + chgt > dy + dh) chgt = (short)(dy + dh - cy);
         win = wind_create(WIN_KIND, dx, dy, dw, dh);
+#ifdef WEBGEM_TRACE
+        strcpy(title, "[TRACE] PiSTorm Web");
+#endif
         wind_set_str(win, WF_NAME, title);
         wind_open(win, cx, cy, cwid, chgt);
         wind_set(win, WF_WHEEL, 1, WHEEL_ARROWED, 0, 0);
@@ -1226,7 +1260,7 @@ int main(int argc, char **argv)
     tick();
 
 #ifdef WEBGEM_TRACE
-    tr_buf = (char *)Malloc(TR_MAX);
+    tr_buf = (char *)Mxalloc(TR_MAX, 3);         /* any RAM, TT preferred */
     TRC("trace start");
 #endif
     for (;;) {
