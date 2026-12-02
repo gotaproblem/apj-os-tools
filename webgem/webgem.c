@@ -939,7 +939,12 @@ static void tick(void)
         char t[160];
 
         engine_ok = (s & 2) != 0;
-        if (s & 4) {
+        /* only a view this run asked for: one left behind by an earlier
+         * WEBGEM is live in psweb but our buffer is new, and psweb sends
+         * only what changes - the page came up garbled or black and the
+         * scroll bar never appeared. VIEW_NEW makes psweb start over
+         * with a full frame. */
+        if ((s & 4) && view_requested) {
             view_ready = 1;
             ui.msg = WEB_MSG_NONE;
             status_txt[0] = '\0';
