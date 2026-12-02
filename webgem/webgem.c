@@ -1280,10 +1280,15 @@ int main(int argc, char **argv)
          * scroll bar drag queued presses WebKit could not merge and spent
          * minutes working through. After a left click, wait for it to
          * come up instead; the page's release itself goes from tick().
-         * While a page drag is held no MU_BUTTON is taken as a click at
-         * all, so the page gets one press however the AES reports it. */
-        ev = evnt_multi(MU_MESAG | MU_BUTTON | MU_KEYBD | MU_TIMER | MU_M1,
-                        1, 3, (wait_up || held) ? 0 : 1,
+         * While a page drag is held MU_BUTTON is not asked for at all:
+         * tick() follows the drag and its release from the live state.
+         * (Asking for "button up" there starved the timer: once the
+         * button was up MU_BUTTON came back at once on every call, XaAES
+         * re-armed MU_TIMER each time and never delivered it, so tick()
+         * never ran to send the release - seconds of dead air after a
+         * click, ended only when a timer happened to coincide.) */
+        ev = evnt_multi(MU_MESAG | (held ? 0 : MU_BUTTON) | MU_KEYBD | MU_TIMER | MU_M1,
+                        1, 3, wait_up ? 0 : 1,
                         m1flag, m1r.g_x, m1r.g_y, m1r.g_w, m1r.g_h,
                         0, 0, 0, 0, 0,
                         msg, (view_ready && (ui.loading || held || in_view(last_mx, last_my))) ? 16UL : 50UL,
