@@ -21,3 +21,13 @@ mp3gem/mp3gem.inf
 
 # first cut of the PSPDF host change as a git patch; superseded by hostpatches/pspdf/
 hostpatches/0021-PSPDF-host-side-PDF-rendering.patch
+
+# PSMANDEL and PSBULB: binaries only, the source stays private
+psmandel/*.c
+psmandel/*.h
+psmandel/Makefile
+psbulb/*.c
+psbulb/*.h
+psbulb/Makefile
+tests/psmandel/
+tests/psbulb/
