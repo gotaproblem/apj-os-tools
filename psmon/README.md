@@ -1,4 +1,4 @@
-# PSMON — PiSTorm Monitor
+# PSMON — APJ-OS Monitor
 
 `PSMON.ACC` / `PSMON.PRG`. The live JIT engine figures, guest memory, and
 the state of the Pi underneath, in one skinned window.

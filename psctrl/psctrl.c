@@ -1,7 +1,7 @@
 /*
  * psctrl.c - PSCTRL.ACC / PSCTRL.PRG
  *
- * PiSTorm settings: every configurable switch and tunable the emulator
+ * APJ-OS Settings (PSCTRL): every configurable switch and tunable the emulator
  * has, in one skinned window, changing the RUNNING machine through the
  * PSCTRL NatFeat.
  *
@@ -108,6 +108,9 @@ long nf_probe_trapped = 0;
 #define PS_DESC_FIXED	48
 
 #define PS_LIST_FLOPPY	0L
+#define PS_LIST_TOS	1L
+#define PS_LIST_DISK	2L	/* hard-disk images (picked with fsel) */
+#define PS_LIST_START	3L	/* host: where fsel opens for row i      */
 
 #define APJ_SKINCHG_MSG	APJ_SKINCHG
 
@@ -132,12 +135,6 @@ static short  m1flag = MO_ENTER;
 static PSBENCH bench, bprev;
 static short   have_prev = 0;
 
-
-/* the floppy / image picker, filled from PS_LIST on demand */
-#define PICK_MAX	64
-static char  pick[PICK_MAX][48];
-static short npick = 0;
-static short picktop = 0;
 
 /* ---- descriptor ---------------------------------------------------------- */
 
@@ -512,7 +509,7 @@ static void report(const PSROW *r, long res)
 		        r->title);
 		break;
 	case PS_R_BOXBOOT:
-		sprintf(m, "%.40s: takes effect the next time the ST Box starts.",
+		sprintf(m, "%.40s: set - the box's next start or reset uses it.",
 		        r->title);
 		break;
 	case PS_R_BUSY:
@@ -584,118 +581,74 @@ static void do_save(void)
 		say("Could not write the config file - see the emulator console.");
 }
 
-/* ---- the image picker ---------------------------------------------------- */
+/* ---- the image picker: the GEM file selector ------------------------------ */
 
-static void load_pick(void)
+/* A string field browses TOS images (the rom and box-TOS fields), hard
+ * disk images (the box's IDE and ACSI drives: the host lists its
+ * disk_path, which no GEMDOS drive need reach) or floppy images, never a
+ * mix - a TOS list under Drive A: or a floppy list under the box TOS is
+ * exactly the mix-up this splits. */
+static long pick_kind_for(short i)
 {
-	long n, i;
-
-	npick = 0;
-	n = nf_call(psid | NF_PS_LIST, PS_LIST_FLOPPY, -1L, 0L, 0L);
-	if (n <= 0)
-		return;
-	if (n > PICK_MAX)
-		n = PICK_MAX;
-	for (i = 0; i < n; i++)
-	{
-		pick[npick][0] = '\0';
-		nf_call(psid | NF_PS_LIST, PS_LIST_FLOPPY, i,
-		        pick[npick], (long) sizeof(pick[0]));
-		pick[npick][sizeof(pick[0]) - 1] = '\0';
-		npick++;
-	}
+	if (!strcmp(rows[i].name, "rom") ||
+	    !strcmp(rows[i].name, "stbox_tos"))
+		return PS_LIST_TOS;
+	if (!strncmp(rows[i].name, "stbox_ide", 9) ||
+	    !strncmp(rows[i].name, "stbox_acsi", 10))
+		return PS_LIST_DISK;
+	return PS_LIST_FLOPPY;
 }
 
 /*
- * A string row opens the host's list of images if there is one, and the
- * file selector otherwise. The images live on the Pi, not on a GEMDOS
- * drive, which is why the list comes over the NatFeat at all - a
- * fsel_input() on a machine without HOSTFS would show the wrong disk.
+ * A string row - a TOS image, a floppy, a box hard disk - is picked with
+ * the full GEM file selector. It opens where the host says (PS_LIST_START:
+ * the folder of the row's current file, else rom_path / disk_path /
+ * fdd_path, as a path on one of the hostfs drives), else at a default for
+ * the kind. The host maps the picked X:\... path back to the real file.
+ * OK with no file named clears the field (no disk in that drive).
  */
 static void pick_string(short i)
 {
-	char path[PS_STRLEN];
+	char path[256];			/* fsel wants room: deep share paths */
 	char fname[64] = "";
+	char full[256];
 	short btn = 0;
+	long kind = pick_kind_for(i);
 	long res;
+	char *bs;
 
-	load_pick();
+	path[0] = '\0';
+	res = nf_call(psid | NF_PS_LIST, PS_LIST_START, (long) i,
+	              path, (long) sizeof(path) - 4);
+	if (res > 0 && res < (long) sizeof(path) - 4)
+		strcat(path, "*.*");
+	else if (kind == PS_LIST_TOS)
+		strcpy(path, "S:\\apj-os\\stbox\\roms\\*.*");
+	else if (kind == PS_LIST_DISK)
+		strcpy(path, "S:\\*.*");
+	else
+		strcpy(path, "Z:\\*.*");
 
-	if (npick > 0)
-	{
-		/*
-		 * A modal three-at-a-time chooser. It is a form_alert rather
-		 * than a skinned scroller because this is the one modal moment
-		 * in the program and a second scroll implementation for it
-		 * would be more code than the feature is worth - and because
-		 * an accessory has to work on a plain TOS desktop too.
-		 */
-		char alert[256];
-
-		picktop = 0;
-		for (;;)
-		{
-			short avail = (short) (npick - picktop);
-			short chosen, k;
-
-			if (avail > 3)
-				avail = 3;
-			sprintf(alert,
-			        "[0][%.20s|%.24s|%.24s|%.24s][%s|%s|%s]",
-			        rows[i].title,
-			        avail > 0 ? pick[picktop + 0] : "",
-			        avail > 1 ? pick[picktop + 1] : "",
-			        avail > 2 ? pick[picktop + 2] : "",
-			        avail > 0 ? "1" : "Cancel",
-			        avail > 1 ? "2" : (avail > 0 ? "Cancel" : "Cancel"),
-			        npick > 3 ? "More" : (avail > 2 ? "3" : "Cancel"));
-			chosen = form_alert(1, alert);
-
-			/* the third button is "More" whenever there is more */
-			if (npick > 3 && chosen == 3)
-			{
-				picktop = (short) (picktop + 3);
-				if (picktop >= npick)
-					picktop = 0;
-				continue;
-			}
-			k = (short) (picktop + chosen - 1);
-			if (chosen >= 1 && chosen <= avail && k < npick)
-			{
-				res = nf_call(psid | NF_PS_SETSTR, (long) i, pick[k]);
-				rows[i].result = (short) res;
-				read_str(i);
-				rows[i].changed = 1;
-				report(&rows[i], res);
-			}
-			return;
-		}
-	}
-
-	/*
-	 * No host list - a TOS image, say. The file selector, which only
-	 * reaches a GEMDOS drive: on a machine with HOSTFS that is the Pi's
-	 * filesystem and this works; without it, it is the Atari's, which is
-	 * why the host list is tried first.
-	 */
-	strcpy(path, rows[i].str[0] ? rows[i].str : "A:\\*.*");
-	fsel_exinput(path, fname, &btn, "Choose a file");
-	if (btn != 1 || !fname[0])
+	fsel_exinput(path, fname, &btn, (char *) rows[i].title);
+	if (btn != 1)
 		return;
+	if (!fname[0])
+		full[0] = '\0';			/* OK, nothing named: clear */
+	else
 	{
-		char full[128];		/* the host keeps the full path; our own
-					 * copy of it is re-read afterwards */
-		char *bs = strrchr(path, '\\');
-
+		bs = strrchr(path, '\\');
 		if (bs)
 			bs[1] = '\0';
-		sprintf(full, "%.60s%.30s", path, fname);
-		res = nf_call(psid | NF_PS_SETSTR, (long) i, full);
-		rows[i].result = (short) res;
-		read_str(i);
-		rows[i].changed = 1;
-		report(&rows[i], res);
+		if (strlen(path) + strlen(fname) >= sizeof(full))
+			return;
+		strcpy(full, path);
+		strcat(full, fname);
 	}
+	res = nf_call(psid | NF_PS_SETSTR, (long) i, full);
+	rows[i].result = (short) res;
+	read_str(i);
+	rows[i].changed = 1;
+	report(&rows[i], res);
 }
 
 /* ---- hover --------------------------------------------------------------- */
@@ -877,8 +830,8 @@ static void set_top(long t)
 
 static void set_tab(short t)
 {
-	if (t < 0) t = (short) (PS_TAB_N - 1);
-	if (t >= PS_TAB_N) t = 0;
+	if (t < 0 || t >= PS_TAB_N || !psui_tab_shown(t))
+		return;			/* not on the strip (CPU, Video, Audio) */
 	if (t == ui.tab)
 		return;
 	ui.tab = t;
@@ -1413,7 +1366,7 @@ static void check_theme(void)
 	}
 }
 
-static char wtitle[] = "  PiSTorm Settings  ";
+static char wtitle[] = "  APJ-OS Settings  ";
 
 static void open_win(void)
 {
@@ -1725,7 +1678,7 @@ int main(void)
 	}
 
 #ifdef BUILD_ACC
-	menu_id = menu_register(apid, "  PiSTorm Settings");
+	menu_id = menu_register(apid, "  APJ-OS Settings");
 #else
 	open_win();
 	if (win < 0)

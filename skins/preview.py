@@ -389,10 +389,13 @@ def mp3gem(sk, W_pt=480, H_pt=320):
 
 # Strip order, not enum order. Bench is tab 10 on the wire (tab numbers
 # are wire values, so they can only be appended) but sits beside JIT.
-TAB_NAMES  = ["JIT", "Bench", "CPU", "Video", "Audio", "Input",
-              "STBox", "Floppy", "Net", "Debug", "Adv"]
-TAB_ORDER  = [0, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+# CPU (1), Video (2) and Audio (3) are not on the strip: PSCTRL runs in a
+# booted APJ-OS (psui.c taborder[]).
+TAB_NAMES  = ["JIT", "Bench", "Input", "STBox", "Floppy", "Net",
+              "Debug", "Adv"]
+TAB_ORDER  = [0, 10, 4, 5, 6, 7, 8, 9]
 TAB_BENCH  = 10
+TAB_STBOX  = 5
 
 K_BOOL, K_ENUM, K_INT, K_STR, K_ACTION, K_INFO = range(6)
 C_LIVE, C_DEFER, C_BOOT, C_BOXBOOT, C_RO = range(5)
@@ -411,15 +414,15 @@ JIT_ROWS = [
     ("Cache used",         K_INFO,   C_RO,    0,   dict(txt="1.1 MB")),
 ]
 
-CPU_ROWS = [
-    ("Machine",            K_ENUM,   C_BOOT,  1,   dict(labels=["st","ste","megast"])),
-    ("CPU",                K_ENUM,   C_BOOT,  3,   dict(labels=["68000","68010","68020","68030","68040","68060"])),
-    ("FPU",                K_BOOL,   C_BOOT,  1,   dict()),
-    ("Prefetch-accurate 68000", K_BOOL, C_BOOT, 0, dict()),
-    ("Blitter",            K_ENUM,   C_BOOT,  2,   dict(labels=["off","real chip","emulated"])),
-    ("TT-RAM",             K_ENUM,   C_BOOT,  4,   dict(labels=["off","16M","32M","64M","128M","256M"])),
-    ("TOS image",          K_STR,    C_BOOT,  0,   dict(txt="...ms/tos206uk.img")),
-    ("Blitter bus cost",   K_INT,    C_LIVE,  0,   dict(lo=0, hi=2000, txt="instant")),
+STBOX_ROWS = [
+    ("Box TOS image",      K_STR,    C_BOXBOOT, 0, dict(txt="...roms/tos104uk.img")),
+    ("Box machine",        K_ENUM,   C_BOXBOOT, 0, dict(labels=["st","ste"])),
+    ("Box drive A: image", K_STR,    C_BOXBOOT, 0, dict(txt="...hostdos/pshostfs.st")),
+    ("Box hostfs drives",  K_ENUM,   C_BOXBOOT, 2, dict(labels=["off","ro","rw"])),
+    ("DRM plane (0 = auto)", K_INT,  C_BOXBOOT, 0, dict(lo=0, hi=128, txt="auto")),
+    ("Admission slice",    K_INT,    C_LIVE,  64,  dict(lo=8, hi=4096, txt="64 cyc")),
+    ("Telemetry",          K_BOOL,   C_LIVE,  0,   dict()),
+    ("Box running",        K_INFO,   C_RO,    0,   dict(txt="1")),
 ]
 
 BENCH_SECS = [
@@ -495,7 +498,7 @@ def psctrl(sk, tab=0, W_pt=620, H_pt=510):
         sk.text(im, x + (w - t)//2, (tabh - m(body) - m(3))//2 + m(1), nm,
                 "TEXT" if sel else "MUTED", body)
 
-    rows = [] if tab == TAB_BENCH else (JIT_ROWS if tab == 0 else CPU_ROWS)
+    rows = [] if tab == TAB_BENCH else (STBOX_ROWS if tab == TAB_STBOX else JIT_ROWS)
 
     ly = tabh + pad//2
     lh = H - stath - pad//2 - ly
@@ -1060,7 +1063,7 @@ def main(a):
         if sk.nreg <= RG_VSCROLL:
             sys.exit("%s is a version 1 sheet - it has no STATUS region" % a[1])
         body = psmon(sk)
-        out = chrome(sk, body, "PiSTorm Monitor")
+        out = chrome(sk, body, "APJ-OS Monitor")
     elif which == "pdfgem":
         body = pdfgem(sk)
         out = chrome(sk, body, "S:\\MEDIA\\747-MQTG.PDF")

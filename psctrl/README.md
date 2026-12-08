@@ -1,4 +1,4 @@
-# PSCTRL — PiSTorm settings
+# PSCTRL — APJ-OS Settings
 
 `PSCTRL.ACC` / `PSCTRL.PRG`. Every configurable switch and tunable the
 emulator has, in one skinned window, changing the **running** machine
@@ -37,6 +37,30 @@ can be opened while a game or the ST Box is running. That is the whole
 point: `jit_power` is worth moving against a game you are actually
 playing, not between runs. The `.PRG` is the same program for the desktop.
 
+## Only what a running APJ-OS needs
+
+PSCTRL is the APJ-OS settings window (plain TOS and the games builds are
+STL's, which also edits `psctrl.cfg`). The machine it runs in is booted
+APJ-OS, so the **CPU**, **Video** and **Audio** tabs - the machine's
+shape, all of it set before the build starts - are not on the strip. The
+emulator still describes those settings and the `.cfg` writer still
+knows them; `psui.c`'s `taborder[]` is simply the list of tabs shown.
+
+The **STBox** tab is the ST Box's: its TOS, machine (ST/STE), CPU speed
+(8/16 MHz), the disk in drive A:, its own IDE master/slave and ACSI 0/1
+hard disks, and *Box hostfs drives* (off / ro / rw: the machine's own
+hostfs drives inside the box, for `PSHOSTFS.PRG` in the AUTO folder of
+the box's boot disk - `pshostfs.st` is one). All of them are **box**
+class: no emulator restart, ever. The box reads every one again at its
+next start **or reset** - *Reset the box now* on the same tab does that
+without leaving the window - and a new disk in A: goes in at once.
+
+Every image or ROM field is picked with the full GEM file selector. It
+opens where the host says - the folder of the field's current file,
+else `rom_path` / `disk_path` / `fdd_path`, on whichever hostfs drive
+holds it - so those folders must be on a hostfs drive. OK with no file
+named clears the field.
+
 ## It is self-describing
 
 Nothing about the controls is compiled into this program. At startup it
@@ -56,7 +80,7 @@ window turns a kind into a control and a class into a badge:
 | enum, ≤ 4 choices whose labels fit | radios |
 | enum, otherwise | a popup with a drop-down list |
 | int | a slider with the value beside it |
-| string | a field; clicking it lists the host's images, or opens the file selector |
+| string | a field; clicking it opens the GEM file selector |
 | action | a button |
 | readout | a right-aligned value, refreshed twice a second |
 
@@ -94,7 +118,7 @@ and "needs a restart" is lying, and this one does not.
 
 ## The benchmark
 
-On the JIT tab, and it runs as 68k code inside the accessory, so it
+On its own Bench tab, and it runs as 68k code inside the accessory, so it
 measures what programs get on the settings in force **now**. Move
 `jit_power`, run it again, compare. About four seconds.
 

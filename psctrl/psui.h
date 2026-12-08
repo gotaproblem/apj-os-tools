@@ -33,6 +33,10 @@ enum { PS_TAB_JIT, PS_TAB_CPU, PS_TAB_VIDEO, PS_TAB_AUDIO, PS_TAB_INPUT,
        PS_TAB_BENCH,
        PS_TAB_N };
 
+/* how many tabs the strip shows: every tab but CPU, Video and Audio (the
+ * machine's shape - STL's job, not a running APJ-OS's; see psui.c) */
+#define PS_NSLOT	8
+
 enum { PS_K_BOOL, PS_K_ENUM, PS_K_INT, PS_K_STR, PS_K_ACTION, PS_K_INFO };
 enum { PS_C_LIVE, PS_C_DEFER, PS_C_BOOT, PS_C_BOXBOOT, PS_C_RO };
 enum { PS_U_NONE, PS_U_MS, PS_U_NS, PS_U_US, PS_U_KB, PS_U_MB, PS_U_PCT,
@@ -169,6 +173,7 @@ short psui_bench_head(const PSUI *u, GRECT *g);
 void  psui_draw_bench_head(PSUI *u, short vh);
 short psui_bench_stage(const PSUI *u, short w, short h, GRECT *r);
 short psui_tab_at(short slot);			/* strip position -> tab   */
+short psui_tab_shown(short tab);		/* 1 = on the strip        */
 short psui_tab_step(short tab, short dir);	/* the arrow keys          */
 void  psui_row_text(const PSROW *r, long v, char *out, short n);
 short psui_scroll_needed(PSUI *u);

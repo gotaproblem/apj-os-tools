@@ -238,18 +238,35 @@ static const char *const tabname[PS_TAB_N] =
 };
 
 /*
- * Where each tab sits on the strip. Bench is tab 10 because tab numbers
- * are wire values and appending is the only safe way to add one, but it
- * belongs next to JIT, so the strip is drawn in this order instead of in
- * enum order. Everything else - widget ids, the descriptor's tab byte,
- * the hit test - still uses the tab number.
+ * Where each tab sits on the strip, and which tabs are on it at all. Bench
+ * is tab 10 because tab numbers are wire values and appending is the only
+ * safe way to add one, but it belongs next to JIT, so the strip is drawn
+ * in this order instead of in enum order. Everything else - widget ids,
+ * the descriptor's tab byte, the hit test - still uses the tab number.
+ *
+ * PSCTRL is the APJ-OS settings window: the machine it runs in is already
+ * booted APJ-OS, so CPU, Video and Audio - the machine's shape, all of it
+ * boot-class, set in STL's setup page before the build starts - have no
+ * place on the strip. The host still describes those rows (the tab numbers
+ * are wire values and the .cfg writer uses the same table); they are
+ * simply never shown. Nothing else hides them: a tab not listed here gets
+ * no strip widget, so it cannot be clicked, stepped to or drawn.
  */
-static const short taborder[PS_TAB_N] =
+static const short taborder[PS_NSLOT] =
 {
-	PS_TAB_JIT, PS_TAB_BENCH, PS_TAB_CPU, PS_TAB_VIDEO, PS_TAB_AUDIO,
-	PS_TAB_INPUT, PS_TAB_STBOX, PS_TAB_FLOPPY, PS_TAB_NET, PS_TAB_DEBUG,
-	PS_TAB_ADV
+	PS_TAB_JIT, PS_TAB_BENCH, PS_TAB_INPUT, PS_TAB_STBOX, PS_TAB_FLOPPY,
+	PS_TAB_NET, PS_TAB_DEBUG, PS_TAB_ADV
 };
+
+short psui_tab_shown(short tab)
+{
+	short i;
+
+	for (i = 0; i < PS_NSLOT; i++)
+		if (taborder[i] == tab)
+			return 1;
+	return 0;
+}
 
 const char *psui_tab_name(short tab)
 {
@@ -258,7 +275,7 @@ const char *psui_tab_name(short tab)
 
 short psui_tab_at(short slot)
 {
-	return (slot >= 0 && slot < PS_TAB_N) ? taborder[slot] : PS_TAB_JIT;
+	return (slot >= 0 && slot < PS_NSLOT) ? taborder[slot] : PS_TAB_JIT;
 }
 
 /* the left and right arrow keys walk the strip, not the enum */
@@ -266,15 +283,15 @@ short psui_tab_step(short tab, short dir)
 {
 	short i;
 
-	for (i = 0; i < PS_TAB_N; i++)
+	for (i = 0; i < PS_NSLOT; i++)
 		if (taborder[i] == tab)
 			break;
-	if (i >= PS_TAB_N)
+	if (i >= PS_NSLOT)
 		i = 0;
 	i = (short) (i + dir);
 	if (i < 0)
-		i = (short) (PS_TAB_N - 1);
-	if (i >= PS_TAB_N)
+		i = (short) (PS_NSLOT - 1);
+	if (i >= PS_NSLOT)
 		i = 0;
 	return taborder[i];
 }
@@ -371,11 +388,11 @@ void psui_layout(PSUI *u, short vh, short wx, short wy, short ww, short wh)
 	collect(u);
 
 	/* tab strip across the top, equal widths, the remainder to the last */
-	tw = (short) (ww / PS_TAB_N);
+	tw = (short) (ww / PS_NSLOT);
 	x = wx;
-	for (i = 0; i < PS_TAB_N; i++)
+	for (i = 0; i < PS_NSLOT; i++)
 	{
-		short w = (i == PS_TAB_N - 1) ? (short) (wx + ww - x) : tw;
+		short w = (i == PS_NSLOT - 1) ? (short) (wx + ww - x) : tw;
 
 		add(u, (short) (PSW_TAB0 + psui_tab_at(i)), x, wy, w, tabh);
 		x = (short) (x + w);
@@ -1580,7 +1597,7 @@ static void draw_plain(PSUI *u, short vh)
 	         (short) (u->work.g_y + u->work.g_h - ch),
 	         apj_pen(APJ_R_DISABLED), buf);
 
-	sprintf(buf, "PiSTorm settings - %s   (%d items)",
+	sprintf(buf, "APJ-OS settings - %s   (%d items)",
 	        psui_tab_name(u->tab), (int) u->nidx);
 	apj_text(vh, (short) (u->work.g_x + 2), (short) (u->work.g_y + 2),
 	         apj_pen(APJ_R_TEXT), buf);

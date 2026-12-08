@@ -73,7 +73,10 @@ static void build_model(void)
 	mk("jit_cache_used", "Cache used", PS_TAB_JIT, PS_K_INFO, PS_C_RO,
 	   PS_U_KB, 0, 0, 0, 1204, NULL);
 
-	/* CPU: the six-way enum that must come out as a popup, and a string */
+	/* CPU, Video, Audio: tabs the strip does not show (PSCTRL runs in a
+	 * booted APJ-OS; the machine's shape is STL's). The host still sends
+	 * their rows, so they are here, and none of them may reach the
+	 * screen. */
 	mk("cpu", "CPU", PS_TAB_CPU, PS_K_ENUM, PS_C_BOOT, PS_U_NONE, 0, 5, 1, 3,
 	   "68000\0" "68010\0" "68020\0" "68030\0" "68040\0" "68060\0");
 	mk("machine", "Machine", PS_TAB_CPU, PS_K_ENUM, PS_C_BOOT, PS_U_NONE,
@@ -85,14 +88,21 @@ static void build_model(void)
 	mk("blit_timed_ns", "Blitter bus cost", PS_TAB_CPU, PS_K_INT, PS_C_LIVE,
 	   PS_U_NS, 0, 2000, 50, 0, NULL);
 
-	/* Video / Audio: units that are not plain integers */
 	mk("fps", "Host frame rate", PS_TAB_VIDEO, PS_K_INT, PS_C_LIVE,
 	   PS_U_HZ, 10, 60, 1, 60, NULL);
-	mk("vbl_refract_ns", "VBL refractory", PS_TAB_VIDEO, PS_K_INT,
-	   PS_C_LIVE, PS_U_NS, 0, 200000, 1000, 5000, NULL);
 	mk("ym_gain", "YM gain", PS_TAB_AUDIO, PS_K_INT, PS_C_LIVE,
 	   PS_U_X100, 0, 400, 5, 125, NULL);
-	mk("lmc", "LMC1992 shadow", PS_TAB_AUDIO, PS_K_BOOL, PS_C_LIVE,
+
+	/* Input: units that are not plain integers, and a six-way enum that
+	 * must come out as a popup */
+	mk("vbl_refract_ns", "VBL refractory", PS_TAB_INPUT, PS_K_INT,
+	   PS_C_LIVE, PS_U_NS, 0, 200000, 1000, 5000, NULL);
+	mk("mouse_gain", "Mouse gain", PS_TAB_INPUT, PS_K_INT, PS_C_LIVE,
+	   PS_U_X100, 0, 400, 5, 125, NULL);
+	mk("kbd", "Keyboard source", PS_TAB_INPUT, PS_K_ENUM, PS_C_BOOT,
+	   PS_U_NONE, 0, 5, 1, 3,
+	   "disabled\0usb auto\0usb merge\0usb standalone\0bluetooth\0both\0");
+	mk("lmc", "LMC1992 shadow", PS_TAB_INPUT, PS_K_BOOL, PS_C_LIVE,
 	   PS_U_NONE, 0, 1, 1, 1, "off\0on\0");
 
 	/* Floppy: string rows and actions, the busy/refused paths */
@@ -102,9 +112,30 @@ static void build_model(void)
 	mk("floppy_swap", "Swap A: <-> B:", PS_TAB_FLOPPY, PS_K_ACTION,
 	   PS_C_LIVE, PS_U_NONE, 0, 0, 0, 0, NULL);
 
-	/* ST Box has exactly one row: the degenerate case for the scrollbar */
-	mk("stbox_running", "Box running", PS_TAB_STBOX, PS_K_INFO, PS_C_RO,
+	/* ST Box: the box-class rows as the host sends them - two strings
+	 * (one far too long), the machine and hostfs enums, a slider, a
+	 * readout */
+	mk("stbox_tos", "Box TOS image", PS_TAB_STBOX, PS_K_STR, PS_C_BOXBOOT,
 	   PS_U_NONE, 0, 0, 0, 0, NULL);
+	strcpy(rows[nrows - 1].str,
+	       "/home/pistorm/atari-share/apj-os/stbox/roms/tos206uk-fastboot.img");
+	mk("stbox_machine", "Box machine", PS_TAB_STBOX, PS_K_ENUM, PS_C_BOXBOOT,
+	   PS_U_NONE, 0, 1, 1, 1, "st\0ste\0");
+	mk("stbox_floppy", "Box drive A: image", PS_TAB_STBOX, PS_K_STR,
+	   PS_C_BOXBOOT, PS_U_NONE, 0, 0, 0, 0, NULL);
+	strcpy(rows[nrows - 1].str,
+	       "/home/pistorm/pistorm-atari-jit/atari-tools/hostdos/pshostfs.st");
+	rows[nrows - 1].changed = 1;	/* the "box" badge in its set state */
+	mk("stbox_hostfs", "Box hostfs drives", PS_TAB_STBOX, PS_K_ENUM,
+	   PS_C_BOXBOOT, PS_U_NONE, 0, 2, 1, 2, "off\0ro\0rw\0");
+	mk("stbox_slice_cyc", "Admission slice", PS_TAB_STBOX, PS_K_INT,
+	   PS_C_LIVE, PS_U_CYC, 8, 4096, 8, 64, NULL);
+	mk("stbox_running", "Box running", PS_TAB_STBOX, PS_K_INFO, PS_C_RO,
+	   PS_U_NONE, 0, 0, 0, 1, NULL);
+
+	/* Net has exactly one row: the degenerate case for the scrollbar */
+	mk("network_irq", "IRQ level", PS_TAB_NET, PS_K_INT, PS_C_BOOT,
+	   PS_U_NONE, 1, 7, 1, 4, NULL);
 
 	/* Debug: long enough to need scrolling, and a three-way enum */
 	mk("hostfs_debug", "HOSTFS trace", PS_TAB_DEBUG, PS_K_ENUM, PS_C_LIVE,
@@ -317,11 +348,47 @@ int main(int argc, char **argv)
 	u.cmmax = PSB_CM_68020;
 	u.cmtarget = PSB_CM_68020;
 
-	/* --- every tab, including the empty one and the one-row one ----- */
+	/* --- the strip: CPU, Video and Audio are not on it ------------- */
+	{
+		short k, seen[PS_TAB_N];
+
+		memset(seen, 0, sizeof seen);
+		u.tab = PS_TAB_JIT;
+		u.top = 0;
+		psui_layout(&u, vh, 40, 40, W, H);
+		for (t = 0; t < PS_TAB_N; t++)
+		{
+			GRECT tr;
+			short hidden = (t == PS_TAB_CPU || t == PS_TAB_VIDEO ||
+			                t == PS_TAB_AUDIO);
+
+			if (psui_tab_shown(t) == hidden)
+				fail("tab shown wrongly", t, hidden);
+			if (psui_widget_rect(&u, (short) (PSW_TAB0 + t), &tr) == hidden)
+				fail("tab has the wrong strip widget", t, hidden);
+		}
+		/* the arrow keys walk every shown tab and only those */
+		t = PS_TAB_JIT;
+		for (k = 0; k < PS_NSLOT * 2; k++)
+		{
+			t = psui_tab_step(t, (short) (k < PS_NSLOT ? 1 : -1));
+			if (!psui_tab_shown(t))
+				fail("an arrow key reached a hidden tab", t, k);
+			seen[t] = 1;
+		}
+		for (k = 0, t = 0; t < PS_TAB_N; t++)
+			k = (short) (k + seen[t]);
+		if (k != PS_NSLOT)
+			fail("the arrow keys missed a tab", k, PS_NSLOT);
+	}
+
+	/* --- every tab on the strip, incl. the empty one and the one-row */
 	for (t = 0; t < PS_TAB_N; t++)
 	{
 		long before = blits;
 
+		if (!psui_tab_shown(t))
+			continue;
 		u.tab = t;
 		u.top = 0;
 		psui_layout(&u, vh, 40, 40, W, H);
@@ -487,7 +554,7 @@ int main(int argc, char **argv)
 		/* a row, and a tab: the two kinds a moving pointer crosses */
 		for (id = 0; id < 2; id++)
 		{
-			short w = id ? (short) (PSW_TAB0 + PS_TAB_CPU) : PSW_ROW0;
+			short w = id ? (short) (PSW_TAB0 + PS_TAB_STBOX) : PSW_ROW0;
 
 			if (!psui_widget_rect(&u, w, &wr))
 			{
@@ -673,9 +740,9 @@ int main(int argc, char **argv)
 
 	/* --- a dropdown must stay inside the window -------------------- */
 	{
-		short v;
+		short v, found = 0;
 
-		u.tab = PS_TAB_CPU;
+		u.tab = PS_TAB_INPUT;
 		u.top = 0;
 		psui_layout(&u, vh, 40, 40, W, H);
 		for (v = 0; v < u.visrows && u.top + v < u.nidx; v++)
@@ -694,8 +761,11 @@ int main(int argc, char **argv)
 				u.openpick = 2;
 				psui_draw(&u, vh);
 				u.openrow = -1;
+				found = 1;
 				break;
 			}
+		if (!found)
+			fail("no popup enum on the Input tab to test", 0, 0);
 	}
 
 	/* --- the picture: the JIT tab, benchmark panel and all ---------- */

@@ -1,7 +1,7 @@
 /*
  * psmon.c - PSMON.ACC / PSMON.PRG
  *
- * PiSTorm Monitor: the live JIT engine figures, guest memory, and the
+ * APJ-OS Monitor: the live JIT engine figures, guest memory, and the
  * state of the Pi underneath, in one skinned window.
  *
  *     make              -> PSMON.ACC and PSMON.PRG
@@ -490,7 +490,7 @@ static void check_theme(void)
 	}
 }
 
-static char wtitle[] = "  PiSTorm Monitor  ";
+static char wtitle[] = "  APJ-OS Monitor  ";
 
 static void open_win(void)
 {
@@ -723,7 +723,7 @@ int main(void)
 	seed_shown();
 
 #ifdef BUILD_ACC
-	menu_id = menu_register(apid, "  PiSTorm Monitor");
+	menu_id = menu_register(apid, "  APJ-OS Monitor");
 #else
 	open_win();
 	if (win < 0)
