@@ -1063,7 +1063,7 @@ def main(a):
         if sk.nreg <= RG_VSCROLL:
             sys.exit("%s is a version 1 sheet - it has no STATUS region" % a[1])
         body = psmon(sk)
-        out = chrome(sk, body, "PiSTorm Monitor")
+        out = chrome(sk, body, "APJ-OS Monitor")
     elif which == "pdfgem":
         body = pdfgem(sk)
         out = chrome(sk, body, "S:\\MEDIA\\747-MQTG.PDF")
