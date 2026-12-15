@@ -126,6 +126,12 @@ static short on_top = 1, state_sent = -1;
 static char  title[128] = "DOS";
 static char  info[160];
 
+/* the window follows the PC's screen size until the user sizes it */
+static short user_sized;                /* WM_SIZED / WM_FULLED this session */
+static long  fit_w, fit_h;              /* the PC screen it was last fitted to */
+static short grown;                     /* bigger than it opened, for a big screen */
+static GRECT base_win;                  /* the window as it was before growing */
+
 static short inf_pause = 1;
 static short inf_x = -1, inf_y = -1, inf_w = 0, inf_h = 0;
 static char  inf_dir[200] = "";
@@ -476,6 +482,55 @@ static void sync_title(const POLLSTATE *st)
     wind_set_str(win, WF_NAME, title);
 }
 
+/* Size the window for a PC screen of sw x sh: a screen bigger than 640x480
+ * (Windows 95 at 800x600 and up) is shown at the largest whole scale that
+ * fits the desktop - 1:1 at least, where it fits - and the window goes back
+ * to how it was when the screen is 640x480 or less again. psdos shrinks a
+ * screen only when it is bigger than the desktop. Never once the user has
+ * sized the window. */
+static void fit_window(long sw, long sh)
+{
+    short dx, dy, dw, dh, cx, cy, cw, ch, ow, oh, n, tw, th;
+    GRECT v;
+
+    fit_w = sw;
+    fit_h = sh;
+    if (user_sized || iconified || win < 0)
+        return;
+    wind_get(win, WF_CURRXYWH, &cx, &cy, &cw, &ch);
+    if (sw <= 640 && sh <= 480) {
+        if (!grown)
+            return;
+        grown = 0;
+        cx = base_win.g_x; cy = base_win.g_y; cw = base_win.g_w; ch = base_win.g_h;
+    } else {
+        if (!grown) {
+            base_win.g_x = cx; base_win.g_y = cy; base_win.g_w = cw; base_win.g_h = ch;
+        }
+        wind_get(0, WF_WORKXYWH, &dx, &dy, &dw, &dh);
+        dosui_view_rect(&ui, &v);
+        ow = (short)(cw - v.g_w);           /* frame + any bars round the view */
+        oh = (short)(ch - v.g_h);
+        for (n = 4; n > 1; n--)
+            if (sw * n + ow <= dw && sh * n + oh <= dh)
+                break;
+        tw = (short)(sw * n);
+        th = (short)(sh * n);
+        if (tw + ow > dw) tw = (short)(dw - ow);    /* not even 1:1 fits */
+        if (th + oh > dh) th = (short)(dh - oh);
+        cw = (short)(tw + ow);
+        ch = (short)(th + oh);
+        if (cx + cw > dx + dw) cx = (short)(dx + dw - cw);
+        if (cy + ch > dy + dh) cy = (short)(dy + dh - ch);
+        if (cx < dx) cx = dx;
+        if (cy < dy) cy = dy;
+        grown = 1;
+    }
+    wind_set(win, WF_CURRXYWH, cx, cy, cw, ch);
+    relayout();
+    redraw_all();
+}
+
 /* one tick: status, poll, fetch the band that changed, blit it */
 static void tick(void)
 {
@@ -545,6 +600,8 @@ static void tick(void)
         set_captured((short)(st.capture != 0));
     }
     sync_title(&st);
+    if (st.src_w > 0 && st.src_h > 0 && (st.src_w != fit_w || st.src_h != fit_h))
+        fit_window(st.src_w, st.src_h);
     if (s != last_status) {
         last_status = s;
         if (s & ST_NOCORE)
@@ -805,6 +862,7 @@ int main(int argc, char **argv)
                     break;
                 case WM_SIZED:
                 case WM_FULLED:
+                    user_sized = 1;             /* the window is the user's now */
                     if (msg[0] == WM_FULLED)
                         wind_get(win, WF_FULLXYWH, &msg[4], &msg[5], &msg[6], &msg[7]);
                     if (msg[6] < 200) msg[6] = 200;
