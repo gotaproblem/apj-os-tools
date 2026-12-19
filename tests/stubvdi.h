@@ -230,6 +230,47 @@ void v_bar(short h, short *xy)
 				put(x, y, px);
 }
 
+/* a filled polygon in the fill pen: scanlines, even-odd, as the VDI fills
+ * it - enough for PSGAMES's chevrons */
+void v_fillarea(short h, short n, short *xy)
+{
+	short y, ymin = 32767, ymax = -32768, i;
+	unsigned char px[4];
+	(void) h;
+
+	if (n < 3)
+		return;
+	px[0] = 0;
+	px[1] = (unsigned char) ((pal[fill_pen & 255][0] * 255L + 500L) / 1000L);
+	px[2] = (unsigned char) ((pal[fill_pen & 255][1] * 255L + 500L) / 1000L);
+	px[3] = (unsigned char) ((pal[fill_pen & 255][2] * 255L + 500L) / 1000L);
+	for (i = 0; i < n; i++)
+	{
+		if (xy[i * 2 + 1] < ymin) ymin = xy[i * 2 + 1];
+		if (xy[i * 2 + 1] > ymax) ymax = xy[i * 2 + 1];
+	}
+	for (y = ymin; y <= ymax; y++)
+	{
+		short xs[32], nx = 0, a, b, t, x;
+
+		for (i = 0; i < n && nx < 32; i++)
+		{
+			short x0 = xy[i * 2], y0 = xy[i * 2 + 1];
+			short x1 = xy[((i + 1) % n) * 2], y1 = xy[((i + 1) % n) * 2 + 1];
+
+			if ((y0 <= y && y1 > y) || (y1 <= y && y0 > y))
+				xs[nx++] = (short) (x0 + (long) (y - y0) * (x1 - x0) / (y1 - y0));
+		}
+		for (a = 0; a < nx; a++)
+			for (b = (short) (a + 1); b < nx; b++)
+				if (xs[b] < xs[a]) { t = xs[a]; xs[a] = xs[b]; xs[b] = t; }
+		for (a = 0; a + 1 < nx; a += 2)
+			for (x = xs[a]; x <= xs[a + 1]; x++)
+				if (x >= 0 && y >= 0 && x < SCR_W && y < SCR_H)
+					put(x, y, px);
+	}
+}
+
 short vst_point(short h, short pt, short *cw, short *ch, short *bw, short *bh)
 {
 	/* The APJ*.FNT set fVDI loads starts at 10pt. It was missing here,
