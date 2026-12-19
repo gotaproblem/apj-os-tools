@@ -52,6 +52,7 @@ void  vsf_color(short h, short c);
 void  vsl_color(short h, short c);
 void  vst_color(short h, short c);
 void  v_bar(short h, short *xy);
+void  v_fillarea(short h, short n, short *xy);
 void  v_pline(short h, short n, short *xy);
 void  v_gtext(short h, short x, short y, char *s);
 void  vqt_attributes(short h, short *a);

@@ -629,6 +629,25 @@ static void pick_string(short i)
 	else
 		strcpy(path, "Z:\\*.*");
 
+	/* the games folder is a FOLDER: whatever is picked (or nothing, just
+	 * the folder opened), what goes to the host is the folder itself */
+	if (!strcmp(rows[i].name, "games_path"))
+	{
+		fsel_exinput(path, fname, &btn, "Games folder - pick any game in it");
+		if (btn != 1)
+			return;
+		bs = strrchr(path, '\\');
+		if (!bs)
+			return;
+		bs[1] = '\0';
+		res = nf_call(psid | NF_PS_SETSTR, (long) i, path);
+		rows[i].result = (short) res;
+		read_str(i);
+		rows[i].changed = 1;
+		report(&rows[i], res);
+		return;
+	}
+
 	fsel_exinput(path, fname, &btn, (char *) rows[i].title);
 	if (btn != 1)
 		return;
