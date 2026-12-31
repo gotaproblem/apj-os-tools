@@ -5,7 +5,8 @@ double precision on the FPU, in 16- or 32-bit colour. It draws coarse while
 you move and refines to full resolution in the background, so the desktop
 stays live.
 
-Binary only: the source is not published.
+Binary only: the source is not published. The program is in
+[pistorm-atari-jit](https://github.com/gotaproblem/pistorm-atari-jit), `configs/gem-binaries`.
 
 ## Needs
 
