@@ -31,3 +31,7 @@ psbulb/*.h
 psbulb/Makefile
 tests/psmandel/
 tests/psbulb/
+
+# PSINFO: binary only, the source stays private
+psinfo/*
+!psinfo/PSINFO.PRG
